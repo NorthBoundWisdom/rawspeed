@@ -42,10 +42,12 @@ inline std::wstring widenFileName(const char* fileName) {
 
   // how many wide characters are needed to store converted string?
   const auto expectedLen = f(nullptr, 0);
-  wFileName.resize(expectedLen);
+  if (expectedLen <= 0)
+    ThrowFIE("Could not convert filename \"%s\".", fileName);
+  wFileName.resize(static_cast<size_t>(expectedLen));
 
   // convert.
-  const auto actualLen = f(&wFileName[0], wFileName.size());
+  const auto actualLen = f(wFileName.data(), expectedLen);
 
   // did we get expected number of characters?
   if (actualLen != expectedLen)

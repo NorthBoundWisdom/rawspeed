@@ -366,7 +366,9 @@ void IiqDecoder::CorrectQuadrantMultipliersCombined(ByteStream data,
             (uint64_t(data.getU32()) * shared_x_coords[i]) / 10000ULL;
         if (y_coord > 65535)
           ThrowRDE("The Y coordinate %" PRIu64 " is too large", y_coord);
-        quadrant.emplace_back(shared_x_coords[i], y_coord);
+        quadrant.emplace_back(
+            static_cast<iPoint2D::value_type>(shared_x_coords[i]),
+            static_cast<iPoint2D::value_type>(y_coord));
       }
 
       quadrant.emplace_back(65535, 65535);
