@@ -39,10 +39,16 @@ template <class T, int alignment> class AlignedAllocator {
 
 public:
   using value_type = T;
+  using is_always_equal = std::true_type;
 
   template <class U> struct rebind final {
     using other = AlignedAllocator<U, alignment>;
   };
+
+  AlignedAllocator() noexcept = default;
+
+  template <class U>
+  AlignedAllocator(const AlignedAllocator<U, alignment>& /*unused*/) noexcept {}
 
   [[nodiscard]] T* allocate(std::size_t numElts) const {
     static_assert(size_t(alignment) >= alignof(T), "insufficient alignment");

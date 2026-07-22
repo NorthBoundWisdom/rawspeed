@@ -18,128 +18,216 @@ endif(CMAKE_SOURCE_DIR STREQUAL CMAKE_BINARY_DIR)
 project(rawspeed CXX)
 
 include(FeatureSummary)
-include(GNUInstallDirs)
 
-set(RAWSPEED_SOURCE_DIR "${PROJECT_SOURCE_DIR}" CACHE PATH "" FORCE)
-set(RAWSPEED_BINARY_DIR "${PROJECT_BINARY_DIR}" CACHE PATH "" FORCE)
-
-if("${CMAKE_SOURCE_DIR}" STREQUAL "${RAWSPEED_SOURCE_DIR}")
-  set(RAWSPEED_STANDALONE_BUILD TRUE CACHE BOOL "")
-else()
-  set(RAWSPEED_STANDALONE_BUILD FALSE CACHE BOOL "")
+if(NOT DEFINED RAWSPEED_STANDALONE_BUILD)
+  set(RAWSPEED_STANDALONE_BUILD "${PROJECT_IS_TOP_LEVEL}")
 endif()
+
+option(RAWSPEED_DEVELOPER_MODE
+       "Apply RawSpeed's standalone build types, compiler flags, and warnings."
+       ${RAWSPEED_STANDALONE_BUILD})
+option(RAWSPEED_INSTALL "Install RawSpeed data files."
+       ${RAWSPEED_STANDALONE_BUILD})
+option(RAWSPEED_ENABLE_LEGACY_TARGET_NAMES
+       "Create the historical generic aggregate targets."
+       ${RAWSPEED_STANDALONE_BUILD})
+option(RAWSPEED_VALIDATE_DEPENDENCIES
+       "Run RawSpeed's additional dependency compile checks."
+       ${RAWSPEED_STANDALONE_BUILD})
+
+if(RAWSPEED_INSTALL)
+  include(GNUInstallDirs)
+endif()
+
+set(RAWSPEED_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
+set(RAWSPEED_BINARY_DIR "${CMAKE_CURRENT_BINARY_DIR}")
 
 set(CMAKE_MODULE_PATH "${PROJECT_SOURCE_DIR}/cmake/Modules/" ${CMAKE_MODULE_PATH})
 set(CMAKE_MODULE_PATH "${PROJECT_SOURCE_DIR}/cmake/" ${CMAKE_MODULE_PATH})
 
-set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+if(RAWSPEED_STANDALONE_BUILD AND NOT DEFINED CMAKE_EXPORT_COMPILE_COMMANDS)
+  set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+endif()
 
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
 
-option(BINARY_PACKAGE_BUILD "Sets march optimization to generic" OFF)
-option(WITH_SSE2 "If SSE2 support is available, do build SSE2 codepaths" ON)
+# Work around CMake 3.28 adding non-existent module-map files to compilation
+# commands for a project that does not use C++ modules.
+set(CMAKE_CXX_SCAN_FOR_MODULES NO)
+set(CMAKE_CXX_MODULE_MAP_FORMAT "")
+
+if(CMAKE_CXX_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC")
+  # RawSpeed uses C++20 variadic macros and GNU diagnostic pragmas. Select the
+  # conforming MSVC preprocessor and silence pragmas that are intentionally
+  # meaningful only to GCC-compatible frontends.
+  add_compile_options(/Zc:preprocessor /Zc:__cplusplus /permissive- /wd4068)
+endif()
+
+macro(rawspeed_scoped_option _name _description _standalone_default _subproject_default)
+  if(RAWSPEED_STANDALONE_BUILD)
+    option(${_name} "${_description}" ${_standalone_default})
+  else()
+    set(_rawspeed_scoped_name "RAWSPEED_${_name}")
+    option(${_rawspeed_scoped_name} "${_description}" ${_subproject_default})
+    set(${_name} "${${_rawspeed_scoped_name}}")
+    unset(_rawspeed_scoped_name)
+  endif()
+endmacro()
+
+macro(rawspeed_scoped_cache _name _type _default _description)
+  if(RAWSPEED_STANDALONE_BUILD)
+    set(${_name} "${_default}" CACHE ${_type} "${_description}")
+  else()
+    set(_rawspeed_scoped_name "RAWSPEED_${_name}")
+    set(${_rawspeed_scoped_name} "${_default}" CACHE ${_type} "${_description}")
+    set(${_name} "${${_rawspeed_scoped_name}}")
+    unset(_rawspeed_scoped_name)
+  endif()
+endmacro()
+
+rawspeed_scoped_option(BINARY_PACKAGE_BUILD
+  "Sets march optimization to generic" OFF OFF)
+rawspeed_scoped_option(WITH_SSE2
+  "If SSE2 support is available, do build SSE2 codepaths" ON ON)
+
 if(CMAKE_CXX_COMPILER_ID STREQUAL "AppleClang" OR CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
   option(RAWSPEED_USE_LIBCXX "(Clang only) Build using libc++ as the standard library." OFF)
 
   # when OSX_DEPLOYMENT_TARGET is 10.9 and newer, the default is libc++,
   # but for no reason let's always specify/use libc++ for apple.
-  if(APPLE)
+  if(APPLE AND RAWSPEED_STANDALONE_BUILD)
     set(RAWSPEED_USE_LIBCXX ON)
   endif()
 else()
-  set(RAWSPEED_USE_LIBCXX OFF CACHE BOOL "(Clang only) Build using libc++ as the standard library." FORCE)
+  set(RAWSPEED_USE_LIBCXX OFF)
 endif()
 
-option(RAWSPEED_ENABLE_DEBUG_INFO "Whether to generate debug info or not." ON)
+option(RAWSPEED_ENABLE_DEBUG_INFO "Whether to generate debug info or not."
+       ${RAWSPEED_DEVELOPER_MODE})
 
-option(RAWSPEED_ENABLE_WERROR "Stop and fail the build, if a compiler warning is triggered." ON)
-option(RAWSPEED_ENABLE_CLANG_TIDY_WERROR "Stop and fail the build, if a clang-tidy warning is triggered." ON)
+option(RAWSPEED_ENABLE_WERROR "Stop and fail the build, if a compiler warning is triggered."
+       ${RAWSPEED_DEVELOPER_MODE})
+option(RAWSPEED_ENABLE_CLANG_TIDY_WERROR "Stop and fail the build, if a clang-tidy warning is triggered."
+       ${RAWSPEED_DEVELOPER_MODE})
 
-option(WITH_OPENMP "Enable OpenMP support." ON)
+rawspeed_scoped_option(WITH_OPENMP "Enable OpenMP support." ON OFF)
 if(WITH_OPENMP)
-  option(USE_BUNDLED_LLVMOPENMP "Build and use LLVM OpenMP runtime library in-tree" OFF)
+  rawspeed_scoped_option(USE_BUNDLED_LLVMOPENMP
+    "Build and use LLVM OpenMP runtime library in-tree" OFF OFF)
 else()
-  set(USE_BUNDLED_LLVMOPENMP OFF CACHE BOOL "Build and use LLVM OpenMP runtime library in-tree" FORCE)
+  set(USE_BUNDLED_LLVMOPENMP OFF)
 endif()
-set(LLVMOPENMP_PATH "/usr/src/openmp" CACHE PATH "Path to the LLVM OpenMP runtime library root tree.")
 if(WITH_OPENMP AND USE_BUNDLED_LLVMOPENMP)
-  option(ALLOW_DOWNLOADING_LLVMOPENMP "If LLVM OpenMP runtime library src tree is not found in location specified by LLVMOPENMP_PATH, do fetch the archive from internet" OFF)
+  rawspeed_scoped_cache(LLVMOPENMP_PATH PATH "/usr/src/openmp"
+    "Path to the LLVM OpenMP runtime library root tree.")
+  rawspeed_scoped_option(ALLOW_DOWNLOADING_LLVMOPENMP
+    "If LLVM OpenMP runtime library src tree is not found in location specified by LLVMOPENMP_PATH, do fetch the archive from internet" OFF OFF)
 else()
-  set(ALLOW_DOWNLOADING_LLVMOPENMP OFF CACHE BOOL "If LLVM OpenMP runtime library src tree is not found in location specified by LLVMOPENMP_PATH, do fetch the archive from internet" FORCE)
+  set(ALLOW_DOWNLOADING_LLVMOPENMP OFF)
 endif()
 
-option(WITH_PUGIXML "Enable XML support for cameras.xml reading" ON)
+rawspeed_scoped_option(WITH_PUGIXML
+  "Enable XML support for cameras.xml reading" ON ON)
 if(WITH_PUGIXML)
-  option(USE_BUNDLED_PUGIXML "Build and use pugixml in-tree" OFF)
+  rawspeed_scoped_option(USE_BUNDLED_PUGIXML
+    "Build and use pugixml in-tree" OFF OFF)
 else()
-  set(USE_BUNDLED_PUGIXML OFF CACHE BOOL "Build and use pugixml in-tree" FORCE)
+  set(USE_BUNDLED_PUGIXML OFF)
 endif()
 if(WITH_PUGIXML AND USE_BUNDLED_PUGIXML)
-  option(ALLOW_DOWNLOADING_PUGIXML "If pugixml src tree is not found in location specified by PUGIXML_PATH, do fetch the archive from internet" OFF)
+  rawspeed_scoped_cache(PUGIXML_PATH PATH "/usr/src/pugixml"
+    "Path to the pugixml root tree.")
+  rawspeed_scoped_option(ALLOW_DOWNLOADING_PUGIXML
+    "If pugixml src tree is not found in location specified by PUGIXML_PATH, do fetch the archive from internet" OFF OFF)
 else()
-  set(ALLOW_DOWNLOADING_PUGIXML OFF CACHE BOOL "If pugixml src tree is not found in location specified by PUGIXML_PATH, do fetch the archive from internet" FORCE)
+  set(ALLOW_DOWNLOADING_PUGIXML OFF)
 endif()
-option(WITH_JPEG "Enable JPEG support for DNG Lossy JPEG support" ON)
-option(WITH_ZLIB "Enable ZLIB support for DNG deflate support" ON)
+rawspeed_scoped_option(WITH_JPEG
+  "Enable JPEG support for DNG Lossy JPEG support" ON ON)
+rawspeed_scoped_option(WITH_ZLIB
+  "Enable ZLIB support for DNG deflate support" ON ON)
 if(WITH_ZLIB)
-  option(USE_BUNDLED_ZLIB "Build and use zlib in-tree" OFF)
+  rawspeed_scoped_option(USE_BUNDLED_ZLIB
+    "Build and use zlib in-tree" OFF OFF)
 else()
-  set(USE_BUNDLED_ZLIB OFF CACHE BOOL "Build and use zlib in-tree" FORCE)
+  set(USE_BUNDLED_ZLIB OFF)
 endif()
 if(WITH_ZLIB AND USE_BUNDLED_ZLIB)
-  option(ALLOW_DOWNLOADING_ZLIB "If ZLIB src tree is not found in location specified by ZLIB_PATH, do fetch the archive from internet" OFF)
+  rawspeed_scoped_cache(ZLIB_PATH PATH "/usr/src/zlib"
+    "Path to the zlib root tree.")
+  rawspeed_scoped_option(ALLOW_DOWNLOADING_ZLIB
+    "If ZLIB src tree is not found in location specified by ZLIB_PATH, do fetch the archive from internet" OFF OFF)
 else()
-  set(ALLOW_DOWNLOADING_ZLIB OFF CACHE BOOL "If ZLIB src tree is not found in location specified by ZLIB_PATH, do fetch the archive from internet" FORCE)
+  set(ALLOW_DOWNLOADING_ZLIB OFF)
 endif()
-option(USE_XMLLINT "Run xmllint to test if data/cameras.xml is valid" ON)
-option(USE_CLANG_TIDY "Run clang-tidy tool when compiling sources" OFF)
-option(USE_RAWSPEED_CLANG_TIDY_MODULE "Run clang-tidy tool when compiling sources" ${USE_CLANG_TIDY})
-option(BUILD_TESTING "Build the testing tree." ON)
+rawspeed_scoped_option(USE_XMLLINT
+  "Run xmllint to test if data/cameras.xml is valid" ON OFF)
+rawspeed_scoped_option(USE_CLANG_TIDY
+  "Run clang-tidy tool when compiling sources" OFF OFF)
+if(RAWSPEED_STANDALONE_BUILD)
+  option(USE_RAWSPEED_CLANG_TIDY_MODULE
+    "Use the RawSpeed clang-tidy module" ${USE_CLANG_TIDY})
+else()
+  option(RAWSPEED_USE_CLANG_TIDY_MODULE
+    "Use the RawSpeed clang-tidy module" ${RAWSPEED_USE_CLANG_TIDY})
+  set(USE_RAWSPEED_CLANG_TIDY_MODULE "${RAWSPEED_USE_CLANG_TIDY_MODULE}")
+endif()
+
+rawspeed_scoped_option(BUILD_TESTING "Build the testing tree." ON OFF)
 if(BUILD_TESTING)
-  option(ALLOW_DOWNLOADING_GOOGLETEST "If googletest src tree is not found in location specified by GOOGLETEST_PATH, do fetch the archive from internet" OFF)
+  rawspeed_scoped_cache(GOOGLETEST_PATH PATH "/usr/src/googletest"
+    "Path to the googletest root tree. Should contain googletest and googlemock subdirs and their CMakeLists.txt files.")
+  rawspeed_scoped_option(ALLOW_DOWNLOADING_GOOGLETEST
+    "If googletest src tree is not found in location specified by GOOGLETEST_PATH, do fetch the archive from internet" OFF OFF)
 else()
-  set(ALLOW_DOWNLOADING_GOOGLETEST OFF CACHE BOOL "If googletest src tree is not found in location specified by GOOGLETEST_PATH, do fetch the archive from internet" FORCE)
+  set(ALLOW_DOWNLOADING_GOOGLETEST OFF)
 endif()
-option(BUILD_TOOLS "Build some tools (identify, rstest)." ON)
-option(BUILD_BENCHMARKING "Build some benchmarks." ON)
+rawspeed_scoped_option(BUILD_TOOLS
+  "Build some tools (identify, rstest)." ON OFF)
+rawspeed_scoped_option(BUILD_BENCHMARKING
+  "Build some benchmarks." ON OFF)
 if(BUILD_BENCHMARKING)
-  option(ALLOW_DOWNLOADING_GOOGLEBENCHMARK "If googlebenchmark src tree is not found in location specified by GOOGLEBENCHMARK_PATH, do fetch the archive from internet" OFF)
+  rawspeed_scoped_cache(GOOGLEBENCHMARK_PATH PATH "/usr/src/googlebenchmark"
+    "Path to the googlebenchmark root tree.")
+  rawspeed_scoped_option(ALLOW_DOWNLOADING_GOOGLEBENCHMARK
+    "If googlebenchmark src tree is not found in location specified by GOOGLEBENCHMARK_PATH, do fetch the archive from internet" OFF OFF)
 else()
-  set(ALLOW_DOWNLOADING_GOOGLEBENCHMARK OFF CACHE BOOL "If googlebenchmark src tree is not found in location specified by GOOGLEBENCHMARK_PATH, do fetch the archive from internet" FORCE)
+  set(ALLOW_DOWNLOADING_GOOGLEBENCHMARK OFF)
 endif()
-option(BUILD_DOCS "Build the documentation (Sphinx+Doxygen)." OFF)
-option(BUILD_FUZZERS "Build the fuzzing tree." ON)
+rawspeed_scoped_option(BUILD_DOCS
+  "Build the documentation (Sphinx+Doxygen)." OFF OFF)
+rawspeed_scoped_option(BUILD_FUZZERS
+  "Build the fuzzing tree." ON OFF)
 if(BUILD_TOOLS)
   option(RAWSPEED_ENABLE_SAMPLE_BASED_TESTING "If enabled, allows to use rstest to check the samples specified by RAWSPEED_REFERENCE_SAMPLE_ARCHIVE" OFF)
 else()
-  set(RAWSPEED_ENABLE_SAMPLE_BASED_TESTING OFF CACHE BOOL "If enabled, allows to use rstest to check the samples specified by RAWSPEED_REFERENCE_SAMPLE_ARCHIVE" FORCE)
+  set(RAWSPEED_ENABLE_SAMPLE_BASED_TESTING OFF)
+endif()
+if(RAWSPEED_ENABLE_SAMPLE_BASED_TESTING)
+  set(RAWSPEED_REFERENCE_SAMPLE_ARCHIVE
+      "~/raw-camera-samples/raw.pixls.us-unique" CACHE PATH
+      "The location of the reference sample set to use. Should contain filelist.sha256 and timestamp.txt")
 endif()
 if(CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
-  option(USE_LLVM_OPT_REPORT "(Clang only) Save compiler optimizations records and show them" OFF)
+  rawspeed_scoped_option(USE_LLVM_OPT_REPORT
+    "(Clang only) Save compiler optimizations records and show them" OFF OFF)
 else()
-  set(USE_LLVM_OPT_REPORT OFF CACHE BOOL "(Clang only) Save compiler optimizations records and show them" FORCE)
+  set(USE_LLVM_OPT_REPORT OFF)
 endif()
 
-set(GOOGLETEST_PATH "/usr/src/googletest" CACHE PATH
-                    "Path to the googletest root tree. Should contain googletest and googlemock subdirs. And CMakeLists.txt in root, and in both of these subdirs")
-
-set(PUGIXML_PATH "/usr/src/pugixml" CACHE PATH "Path to the pugixml root tree.")
-
-set(ZLIB_PATH "/usr/src/zlib" CACHE PATH "Path to the zlib root tree.")
-
-set(GOOGLEBENCHMARK_PATH "/usr/src/googlebenchmark" CACHE PATH
-                    "Path to the googlebenchmark root tree.")
-
-set(LIB_FUZZING_ENGINE "OFF" CACHE STRING "Either OFF, or overrides the fuzzing engine library (e.g. libFuzzer) that needs to be linked with all fuzz targets.")
-
-set(RAWSPEED_REFERENCE_SAMPLE_ARCHIVE "~/raw-camera-samples/raw.pixls.us-unique" CACHE PATH "The location of the reference sample set to use. Should contain filelist.sha256 and timestamp.txt")
-
-set(RAWSPEED_PROFDATA_FILE "${PROJECT_BINARY_DIR}/rawspeed.profdata"
-    CACHE FILEPATH "The location of the .profdata file")
+if(BUILD_FUZZERS)
+  rawspeed_scoped_cache(LIB_FUZZING_ENGINE STRING "OFF"
+    "Either OFF, or overrides the fuzzing engine library that needs to be linked with all fuzz targets.")
+else()
+  set(LIB_FUZZING_ENGINE OFF)
+endif()
 
 option(RAWSPEED_ENABLE_LTO "Add appropriate flag to the compile and link command lines, enabling link-time optimization." OFF)
 
-if(CMAKE_MAKE_PROGRAM MATCHES "ninja")
+if(RAWSPEED_DEVELOPER_MODE AND CMAKE_MAKE_PROGRAM MATCHES "ninja")
   set(RAWSPEED_PARALLEL_LINK_JOBS "" CACHE STRING
     "Define the maximum number of concurrent link jobs.")
 
@@ -154,18 +242,25 @@ if(CMAKE_MAKE_PROGRAM MATCHES "ninja")
                  JOB_POOLS link_job_pool=${RAWSPEED_PARALLEL_LINK_JOBS})
     set(CMAKE_JOB_POOL_LINK link_job_pool)
   endif()
-else()
-  set(RAWSPEED_PARALLEL_LINK_JOBS "" CACHE STRING
-      "(Ninja-only) Define the maximum number of concurrent link jobs." FORCE)
-
+elseif(RAWSPEED_DEVELOPER_MODE)
+  set(RAWSPEED_PARALLEL_LINK_JOBS "")
   if(CMAKE_CXX_COMPILER_ID STREQUAL "Clang" AND RAWSPEED_ENABLE_LTO)
     message(WARNING "RAWSPEED_ENABLE_LTO is enabled but RAWSPEED_PARALLEL_LINK_JOBS is only supported for Ninja.\nConsider using Ninja Generator!")
   endif()
+else()
+  set(RAWSPEED_PARALLEL_LINK_JOBS "")
 endif()
 
 include(cmake-command-wrappers)
 
-include(build-type)
+if(RAWSPEED_DEVELOPER_MODE)
+  include(build-type)
+endif()
+
+if(RAWSPEED_COVERAGE_BUILD)
+  set(RAWSPEED_PROFDATA_FILE "${PROJECT_BINARY_DIR}/rawspeed.profdata"
+      CACHE FILEPATH "The location of the .profdata file")
+endif()
 
 if(RAWSPEED_USE_LIBCXX)
   include(libc++)
@@ -184,29 +279,47 @@ if(BUILD_TESTING)
 endif()
 
 include(compiler-versions)
-include(compiler-flags)
+if(RAWSPEED_DEVELOPER_MODE)
+  include(compiler-flags)
+  include(compiler-warnings)
 
-add_custom_target(check-rawspeed ALL)
-add_custom_target(dependencies ALL)
-add_custom_target(tests ALL)
-
-include(compiler-warnings)
-
-if(RAWSPEED_ENABLE_WERROR)
-  CHECK_CXX_COMPILER_FLAG_AND_ENABLE_IT("-Werror")
+  if(RAWSPEED_ENABLE_WERROR)
+    CHECK_CXX_COMPILER_FLAG_AND_ENABLE_IT("-Werror")
+  endif()
 endif()
 
+add_custom_target(rawspeed-check)
+add_custom_target(rawspeed-dependencies)
+if(BUILD_TESTING)
+  add_custom_target(rawspeed-tests)
+endif()
 if(BUILD_BENCHMARKING)
-  add_custom_target(benchmarks ALL)
+  add_custom_target(rawspeed-benchmarks)
+endif()
+
+if(RAWSPEED_ENABLE_LEGACY_TARGET_NAMES)
+  add_custom_target(check-rawspeed ALL)
+  add_dependencies(check-rawspeed rawspeed-check)
+  add_custom_target(dependencies ALL)
+  add_dependencies(dependencies rawspeed-dependencies)
+  add_custom_target(tests ALL)
+  if(TARGET rawspeed-tests)
+    add_dependencies(tests rawspeed-tests)
+  endif()
+  if(TARGET rawspeed-benchmarks)
+    add_custom_target(benchmarks ALL)
+    add_dependencies(benchmarks rawspeed-benchmarks)
+  endif()
 endif()
 
 rawspeed_add_library(rawspeed STATIC)
 
-# If LTO is enabled, we must advertise that by adding proper LTO link flags
-# to the (only externally visible/usable) rawspeed library.
-separate_arguments(lto_link UNIX_COMMAND "${lto_link}")
-# FIXME: once cmake-3.13 is required, use target_link_options()
-target_link_libraries(rawspeed PUBLIC ${lto_link})
+if(lto_link)
+  # If LTO is enabled, advertise the matching link flags on the externally
+  # visible rawspeed library.
+  separate_arguments(lto_link UNIX_COMMAND "${lto_link}")
+  target_link_options(rawspeed PUBLIC ${lto_link})
+endif()
 
 include(src-dependencies)
 
@@ -222,6 +335,10 @@ endif()
 
 if(BUILD_FUZZERS)
   add_subdirectory(fuzz)
+  if(RAWSPEED_ENABLE_LEGACY_TARGET_NAMES)
+    add_custom_target(fuzzers ALL)
+    add_dependencies(fuzzers rawspeed-fuzzers)
+  endif()
 endif()
 
 add_subdirectory(data)
@@ -252,4 +369,6 @@ if(BUILD_TESTING AND RAWSPEED_COVERAGE_BUILD)
   endif()
 endif()
 
-feature_summary(WHAT ALL)
+if(RAWSPEED_STANDALONE_BUILD)
+  feature_summary(WHAT ALL)
+endif()

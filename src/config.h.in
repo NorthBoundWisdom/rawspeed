@@ -83,8 +83,31 @@ static_assert(RAWSPEED_LARGEPAGESIZE >= RAWSPEED_PAGESIZE,
 #ifndef __has_extension
 #define __has_extension __has_feature // Compatibility with pre-3.0 compilers.
 #endif
+#ifndef __has_builtin
+#define __has_builtin(x) 0
+#endif
 
+#ifdef _MSC_VER
+// RawSpeed uses GNU spelling for attributes and unreachable hints throughout
+// the implementation. MSVC has equivalent semantics for the important cases;
+// the remaining optimization-only annotations can be erased safely.
+#ifndef __attribute__
+#define __attribute__(...)
+#endif
+#ifndef __builtin_unreachable
+#define __builtin_unreachable() __assume(0)
+#endif
+#ifndef __PRETTY_FUNCTION__
+#define __PRETTY_FUNCTION__ __FUNCSIG__
+#endif
+
+#define RAWSPEED_UNLIKELY_FUNCTION
+#define RAWSPEED_NOINLINE __declspec(noinline)
+#define RAWSPEED_READONLY
+#define RAWSPEED_READNONE
+#else
 #define RAWSPEED_UNLIKELY_FUNCTION __attribute__((cold))
 #define RAWSPEED_NOINLINE __attribute__((noinline))
 #define RAWSPEED_READONLY __attribute__((pure))
 #define RAWSPEED_READNONE __attribute__((const))
+#endif

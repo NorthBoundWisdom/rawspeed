@@ -1,5 +1,5 @@
 add_custom_target(TiffBasedDecoderFuzzers ALL)
-add_dependencies(fuzzers TiffBasedDecoderFuzzers)
+add_dependencies(rawspeed-fuzzers TiffBasedDecoderFuzzers)
 
 function(add_decoder {decoder})
   set(fuzzer "TiffDecoderFuzzer-${decoder}")

@@ -4,7 +4,7 @@ macro(add_simple_fuzzer name)
 
   add_fuzz_target(${TheFuzzer})
 
-  add_dependencies(fuzzers ${TheFuzzer})
+  add_dependencies(rawspeed-fuzzers ${TheFuzzer})
 endmacro()
 
 set(DECOMPRESSORS

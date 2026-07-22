@@ -23,6 +23,7 @@
 #include "adt/Array1DRef.h"
 #include "adt/Array2DRef.h"
 #include "adt/Casts.h"
+#include "adt/CheckedArithmetic.h"
 #include "adt/NORangesSet.h"
 #include "adt/NotARational.h"
 #include "adt/Optional.h"
@@ -883,9 +884,8 @@ bool DngDecoder::decodeBlackLevels(const TiffIFD* raw) const {
           static_cast<double>(value) > std::numeric_limits<BlackType>::max())
         ThrowRDE("Error decoding black level");
 
-      if (__builtin_sadd_overflow(blackLevelSeparate1D(i),
-                                  implicit_cast<int>(value),
-                                  &blackLevelSeparate1D(i)))
+      if (addOverflow(blackLevelSeparate1D(i), implicit_cast<int>(value),
+                      &blackLevelSeparate1D(i)))
         ThrowRDE("Integer overflow when calculating black level");
     }
   }
@@ -907,9 +907,8 @@ bool DngDecoder::decodeBlackLevels(const TiffIFD* raw) const {
           static_cast<double>(value) > std::numeric_limits<BlackType>::max())
         ThrowRDE("Error decoding black level");
 
-      if (__builtin_sadd_overflow(blackLevelSeparate1D(i),
-                                  implicit_cast<int>(value),
-                                  &blackLevelSeparate1D(i)))
+      if (addOverflow(blackLevelSeparate1D(i), implicit_cast<int>(value),
+                      &blackLevelSeparate1D(i)))
         ThrowRDE("Integer overflow when calculating black level");
     }
   }

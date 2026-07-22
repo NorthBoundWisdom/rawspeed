@@ -9,4 +9,4 @@ if(WIN32)
   set_tests_properties(utilities/rsbench PROPERTIES ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:rawspeed_bench>")
 endif()
 
-add_dependencies(benchmarks rsbench)
+add_dependencies(rawspeed-benchmarks rsbench)

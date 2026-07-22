@@ -23,6 +23,7 @@
 #include "adt/Array1DRef.h"
 #include "adt/Array1DRefExtras.h"
 #include "adt/Array2DRef.h"
+#include "adt/CheckedArithmetic.h"
 #include "adt/Point.h"
 #include "bitstreams/BitStreams.h"
 #include "common/BayerPhase.h"
@@ -468,7 +469,7 @@ void Rw2Decoder::decodeMetaDataInternal(const CameraMetaData* meta) {
         return val;
       // Continue adding 15 for older raw versions.
       int out;
-      if (__builtin_sadd_overflow(val, 15, &out))
+      if (addOverflow(val, 15, &out))
         ThrowRDE("Integer overflow when calculating black level");
       return out;
     };

@@ -28,7 +28,7 @@ function(add_rs_bench src)
     set_tests_properties(${BENCHNAME} PROPERTIES ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:rawspeed_bench>")
   endif()
 
-  add_dependencies(benchmarks ${BENCHNAME})
+  add_dependencies(rawspeed-benchmarks ${BENCHNAME})
 endfunction()
 
 add_subdirectory(adt)

@@ -18,7 +18,7 @@ function(add_rs_test src)
     COMMAND ${TESTNAME}
     WORKING_DIRECTORY "$<TARGET_PROPERTY:rawspeed_test,BINARY_DIR>")
   set_tests_properties(${TESTNAME} PROPERTIES LABELS "unittest")
-  add_dependencies(tests ${TESTNAME})
+  add_dependencies(rawspeed-tests ${TESTNAME})
 endfunction()
 
 add_subdirectory(adt)

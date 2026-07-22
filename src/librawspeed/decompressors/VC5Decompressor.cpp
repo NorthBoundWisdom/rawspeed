@@ -33,6 +33,7 @@
 #include "adt/Array2DRef.h"
 #include "adt/Bit.h"
 #include "adt/Casts.h"
+#include "adt/CheckedArithmetic.h"
 #include "adt/Invariant.h"
 #include "adt/Optional.h"
 #include "adt/Point.h"
@@ -714,7 +715,7 @@ VC5Decompressor::Wavelet::HighPassBand::decode() const {
 
     int16_t decode() {
       auto dequantize = [quant_ = quant](int16_t val) {
-        if (__builtin_mul_overflow(val, quant_, &val))
+        if (multiplyOverflow(val, quant_, &val))
           ThrowRDE("Impossible RLV value given current quantum");
         return val;
       };

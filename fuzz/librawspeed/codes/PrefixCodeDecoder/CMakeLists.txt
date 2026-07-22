@@ -1,5 +1,5 @@
 add_custom_target(PrefixCodeDecoderFuzzers ALL)
-add_dependencies(fuzzers PrefixCodeDecoderFuzzers)
+add_dependencies(rawspeed-fuzzers PrefixCodeDecoderFuzzers)
 
 function(add_ht_solo_fuzzer impl)
   string(REPLACE ":" ";" impl "${impl}")

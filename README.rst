@@ -72,6 +72,29 @@ You can get access to the latest version using `from here <rawspeed_>`_. You wil
 
 CMake-based build system is provided.
 
+Embedding with CMake
+--------------------
+
+RawSpeed can be consumed directly without inheriting its standalone developer
+configuration::
+
+  add_subdirectory(path/to/rawspeed)
+  target_link_libraries(my_target PRIVATE rawspeed)
+
+When used as a subproject, RawSpeed builds only the library by default. Tests,
+tools, benchmarks, fuzzers, documentation, OpenMP, install rules, standalone
+compiler policy, and the historical generic aggregate targets are disabled.
+XML, JPEG, and ZLIB decoding remain enabled. Subproject options are namespaced,
+for example ``RAWSPEED_BUILD_TESTING``, ``RAWSPEED_BUILD_TOOLS``,
+``RAWSPEED_WITH_OPENMP``, and ``RAWSPEED_WITH_ZLIB``.
+
+Standalone builds retain the historical option names and developer defaults.
+Set ``RAWSPEED_DEVELOPER_MODE``, ``RAWSPEED_INSTALL``, or
+``RAWSPEED_ENABLE_LEGACY_TARGET_NAMES`` explicitly when embedding if those
+behaviours are required. The namespaced aggregate targets are
+``rawspeed-check``, ``rawspeed-dependencies``, ``rawspeed-tests``,
+``rawspeed-benchmarks``, and ``rawspeed-fuzzers``.
+
 Integration into LLVM LNT / Test-Suite
 --------------------------------------
 It is possible to natively integrate the RawSpeed into LLVM test-suite, and use

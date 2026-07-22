@@ -31,7 +31,7 @@ if(BUILD_TESTING)
   target_link_libraries(MD5Test gtest_main)
   rawspeed_add_test(NAME utilities/rstest/md5 COMMAND MD5Test)
   set_tests_properties(utilities/rstest/md5 PROPERTIES LABELS "unittest")
-  add_dependencies(tests MD5Test)
+  add_dependencies(rawspeed-tests MD5Test)
 
   rawspeed_add_test(NAME utilities/rstest COMMAND rstest
                     WORKING_DIRECTORY "$<TARGET_PROPERTY:rawspeed_get_number_of_processor_cores,BINARY_DIR>")
@@ -55,7 +55,7 @@ if(BUILD_BENCHMARKING)
     set_tests_properties(benchmarks/rstest/MD5Benchmark PROPERTIES ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:rawspeed_bench>")
   endif()
 
-  add_dependencies(benchmarks MD5Benchmark)
+  add_dependencies(rawspeed-benchmarks MD5Benchmark)
 endif()
 
 if(RAWSPEED_ENABLE_SAMPLE_BASED_TESTING)

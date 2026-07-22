@@ -1,5 +1,5 @@
 add_custom_target(ParserFuzzers ALL)
-add_dependencies(fuzzers ParserFuzzers)
+add_dependencies(rawspeed-fuzzers ParserFuzzers)
 
 function(add_parser_fuzzer parser variant boolvar boolvar2)
   set(fuzzer "${parser}Fuzzer${variant}")

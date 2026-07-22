@@ -58,7 +58,7 @@ else()
   endmacro()
 endif()
 
-add_custom_target(fuzzers ALL)
+add_custom_target(rawspeed-fuzzers)
 
 add_subdirectory(librawspeed)
 add_subdirectory(rawspeed)
